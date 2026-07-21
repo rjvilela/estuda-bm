@@ -286,6 +286,18 @@
       <div class="flex-b"><button class="btn mini sec" onclick="document.getElementById('impFc').click()">⬆️ Importar (.json)</button>
       <input type="file" id="impFc" accept="application/json" style="display:none" onchange="importarFlashcards(event)">
       <button class="btn mini" onclick="abrirNovoCard()">+ Card</button></div></div>
+    <div class="card" style="margin-bottom:14px">
+      <label>Revisar por área/norma</label>
+      <select id="fcFiltroArea" onchange="filtrarCardsArea(this.value)"></select>
+      <div class="flex-b" style="justify-content:space-between;margin-top:10px">
+        <button class="btn sec mini" onclick="embaralharCards()">🔀 Embaralhar</button>
+        <span style="color:var(--txt2);font-size:12.5px">Revisados hoje: <b id="fcRevisados">0</b></span>
+      </div>
+      <div id="fcHistWrap" style="margin-top:12px;display:none">
+        <div style="font-size:12px;color:var(--txt2);margin-bottom:2px">Cards revisados nos últimos 14 dias</div>
+        <div class="chart" id="fcHist" style="height:80px"></div>
+      </div>
+    </div>
     <div id="revisorCards"></div>
     <div id="formCard" class="card" style="display:none;margin-top:12px">
       <label>Área</label><select id="fcArea"></select>
@@ -399,7 +411,7 @@ const CARDS_PADRAO=[
 ];
 
 let dados=carregar();
-let filtroRev='pend', idxCard=0, cardVirado=false;
+let filtroRev='pend', idxCard=0, cardVirado=false, filtroCardArea='todas', ordemEmbaralhada=null;
 
 function carregar(){
   try{const s=localStorage.getItem(CHAVE);if(s){const st=JSON.parse(s);
@@ -449,6 +461,7 @@ function renderPainel(){
   const feitosVolta=dados.ciclo.filter(c=>c.voltas[v]).length;
   const streak=calcStreak();
   const revHoje=dados.revisoes.filter(r=>!r.feita&&r.data<=hoje()).length;
+  const cardsHoje=(dados.meta.revDia&&dados.meta.revDia.dia===hoje())?dados.meta.revDia.ids.length:0;
   dados.meta.volta=v;
   document.getElementById('pnlFase').textContent='Fase '+(dados.meta.fase||1)+' (pré-edital)';
   document.getElementById('pnlVolta').textContent=v+'ª volta';
@@ -459,6 +472,7 @@ function renderPainel(){
     ['🎯',pct+'%','Aproveitamento'],
     ['🔄',feitosVolta+'/'+dados.ciclo.length,v+'ª volta do ciclo'],
     ['🔁',revHoje,'Revisões para hoje'],
+    ['🃏',cardsHoje,'Cards revisados hoje'],
   ];
   document.getElementById('metricas').innerHTML=m.map(x=>`<div class="card metrica"><span class="icone">${x[0]}</span><div class="valor">${x[1]}</div><div class="rotulo">${x[2]}</div></div>`).join('');
 
@@ -578,24 +592,85 @@ function renderCiclo(){
 }
 function toggleVolta(n,v){const c=dados.ciclo.find(x=>x.n===n);c.voltas[v]=c.voltas[v]?'':hoje();salvar();renderCiclo();renderPainel();preencherSelects()}
 
+function deckFiltrado(){
+  let d=filtroCardArea==='todas'?dados.flashcards.slice():dados.flashcards.filter(c=>c.area===filtroCardArea);
+  if(ordemEmbaralhada){
+    const pos={};ordemEmbaralhada.forEach((id,i)=>pos[id]=i);
+    d.sort((a,b)=>(pos[a.id]??1e9)-(pos[b.id]??1e9));
+  }
+  return d;
+}
+function embaralharCards(){
+  const d=filtroCardArea==='todas'?dados.flashcards.slice():dados.flashcards.filter(c=>c.area===filtroCardArea);
+  for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+  ordemEmbaralhada=d.map(c=>c.id);
+  idxCard=0;cardVirado=false;renderCards();toast('Cards embaralhados 🔀');
+}
+function preencherFiltroArea(){
+  const sel=document.getElementById('fcFiltroArea');
+  const counts={};
+  dados.flashcards.forEach(c=>{counts[c.area]=(counts[c.area]||0)+1});
+  const areas=Object.keys(counts).sort((a,b)=>a.localeCompare(b,'pt'));
+  if(filtroCardArea!=='todas'&&!areas.includes(filtroCardArea))filtroCardArea='todas';
+  const opts=['<option value="todas">Todas as áreas/normas ('+dados.flashcards.length+')</option>']
+    .concat(areas.map(a=>`<option value="${a.replace(/"/g,'&quot;')}">${a} (${counts[a]})</option>`));
+  sel.innerHTML=opts.join('');
+  sel.value=filtroCardArea;
+}
+function filtrarCardsArea(v){filtroCardArea=v;ordemEmbaralhada=null;idxCard=0;cardVirado=false;renderCards()}
+function revDiaObj(){
+  if(!dados.meta.revDia||dados.meta.revDia.dia!==hoje()){dados.meta.revDia={dia:hoje(),ids:[]}}
+  return dados.meta.revDia;
+}
+function marcarRevisadoHoje(id){
+  const rd=revDiaObj();
+  if(!rd.ids.includes(id)){
+    rd.ids.push(id);
+    if(!dados.meta.revHist)dados.meta.revHist={};
+    dados.meta.revHist[hoje()]=rd.ids.length;
+    salvar();
+  }
+}
+function atualizaContadorHoje(){
+  const rd=revDiaObj();
+  const cnt=document.getElementById('fcRevisados');if(cnt)cnt.textContent=rd.ids.length;
+}
+function renderCardHist(){
+  const wrap=document.getElementById('fcHistWrap');const el=document.getElementById('fcHist');
+  if(!wrap||!el)return;
+  const hist=dados.meta.revHist||{};
+  const dias=[];for(let i=13;i>=0;i--)dias.push(addDias(hoje(),-i));
+  const vals=dias.map(d=>hist[d]||0);
+  const temDados=vals.some(v=>v>0);
+  wrap.style.display=temDados?'block':'none';
+  if(!temDados)return;
+  const max=Math.max(1,...vals);
+  el.innerHTML=dias.map((d,i)=>`<div class="col" title="${fmtBR(d)}: ${vals[i]} cards"><div class="bar" style="height:${vals[i]/max*100}%"></div><small>${d.slice(8)}</small></div>`).join('');
+}
 function renderCards(){
+  preencherFiltroArea();
   document.getElementById('totCards').textContent=dados.flashcards.length;
+  atualizaContadorHoje();
+  renderCardHist();
   const lista=document.getElementById('listaCards');
   lista.innerHTML=dados.flashcards.length?dados.flashcards.map(c=>`<div class="item-rev"><div class="txt"><div class="topo">${c.frente}</div><div class="meta">${c.area} · ${c.verso}</div></div><button class="icon-btn" onclick="delCard('${c.id}')">🗑️</button></div>`).join(''):'<div class="vazio">Sem cards ainda.</div>';
   const rev=document.getElementById('revisorCards');
-  if(!dados.flashcards.length){rev.innerHTML='<div class="card vazio">Crie um card para treinar.</div>';return}
-  if(idxCard>=dados.flashcards.length)idxCard=0;
-  const c=dados.flashcards[idxCard];
+  const deck=deckFiltrado();
+  if(!deck.length){rev.innerHTML='<div class="card vazio">Nenhum card nesta área/norma ainda.</div>';return}
+  if(idxCard>=deck.length)idxCard=0;
+  const c=deck[idxCard];
+  marcarRevisadoHoje(c.id);
+  atualizaContadorHoje();
   rev.innerHTML=`<div class="flash ${cardVirado?'virado':''}" id="flashEl" onclick="virarCard()"><div class="interno">
     <div class="face"><div class="rot">Pergunta · ${c.area}</div><div class="conteudo">${c.frente}</div><div class="rot" style="margin-top:14px">toque para ver a resposta</div></div>
     <div class="face verso"><div class="rot">Resposta</div><div class="conteudo">${c.verso}</div></div></div></div>
     <div class="flex-b" style="justify-content:center;margin-top:12px">
     <button class="btn sec mini" onclick="event.stopPropagation();navCard(-1)">← Anterior</button>
-    <span style="color:var(--txt2);font-size:13px">${idxCard+1} / ${dados.flashcards.length}</span>
+    <span style="color:var(--txt2);font-size:13px">${idxCard+1} / ${deck.length}</span>
     <button class="btn sec mini" onclick="event.stopPropagation();navCard(1)">Próximo →</button></div>`;
 }
 function virarCard(){cardVirado=!cardVirado;document.getElementById('flashEl').classList.toggle('virado',cardVirado)}
-function navCard(d){idxCard=(idxCard+d+dados.flashcards.length)%dados.flashcards.length;cardVirado=false;renderCards()}
+function navCard(d){const deck=deckFiltrado();idxCard=(idxCard+d+deck.length)%deck.length;cardVirado=false;renderCards()}
 function abrirNovoCard(){document.getElementById('formCard').style.display='block';document.getElementById('fcFrente').value='';document.getElementById('fcVerso').value=''}
 function salvarCard(){const f=document.getElementById('fcFrente').value.trim(),v=document.getElementById('fcVerso').value.trim(),a=document.getElementById('fcArea').value;
   if(!f||!v){toast('Preencha frente e verso.');return}dados.flashcards.push({id:uid(),area:a,frente:f,verso:v});salvar();document.getElementById('formCard').style.display='none';renderCards();toast('Card criado 🃏')}
