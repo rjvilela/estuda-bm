@@ -135,14 +135,70 @@
   .btn-instalar{display:none;background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:20px;
     padding:6px 12px;cursor:pointer;font-size:13px;font-weight:600}
   .btn-instalar.mostra{display:inline-block}
+  /* AUTH */
+  #telaAuth{position:fixed;inset:0;background:var(--fundo);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+  #telaAuth.oculto{display:none}
+  .auth-box{background:var(--card);border:1px solid var(--linha);border-radius:20px;padding:32px 28px;width:100%;max-width:400px;box-shadow:var(--sombra)}
+  .auth-box .logo-auth{text-align:center;font-size:48px;margin-bottom:6px}
+  .auth-box h2{text-align:center;margin:0 0 4px;font-size:20px}
+  .auth-box .sub{text-align:center;font-size:12.5px;color:var(--txt2);margin-bottom:22px}
+  .auth-tabs{display:flex;gap:6px;margin-bottom:20px}
+  .auth-tabs button{flex:1;padding:9px;border:1px solid var(--linha);border-radius:9px;background:transparent;color:var(--txt2);cursor:pointer;font-weight:700;font-size:13px}
+  .auth-tabs button.ativo{background:var(--vermelho);color:#fff;border-color:var(--vermelho)}
+  .auth-erro{color:var(--vermelho);font-size:12.5px;margin-top:8px;display:none;text-align:center}
+  .auth-ok{color:var(--verde);font-size:12.5px;margin-top:8px;display:none;text-align:center}
+  /* PERFIL no header */
+  .user-chip{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.15);border-radius:20px;padding:5px 12px;font-size:12.5px;color:#fff;cursor:pointer}
+  .user-chip span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* SYNC indicator */
+  #syncDot{width:8px;height:8px;border-radius:50%;background:var(--verde);display:inline-block;margin-left:4px;vertical-align:middle;opacity:0;transition:.4s}
+  #syncDot.sync{opacity:1;animation:blink 1s 2}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
 </style>
 </head>
 <body data-tema="escuro">
+<!-- TELA DE LOGIN/CADASTRO -->
+<div id="telaAuth">
+  <div class="auth-box">
+    <div class="logo-auth">🚒</div>
+    <h2>Estuda BM</h2>
+    <div class="sub">CTSP 2026 · CBMRS</div>
+    <div class="auth-tabs">
+      <button class="ativo" onclick="authTab('login',this)">Entrar</button>
+      <button onclick="authTab('cadastro',this)">Criar conta</button>
+    </div>
+    <div id="authLogin">
+      <label>E-mail</label>
+      <input type="email" id="authEmail" placeholder="seu@email.com" autocomplete="username">
+      <label style="margin-top:12px">Senha</label>
+      <input type="password" id="authSenha" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')fazerLogin()">
+      <button class="btn" style="width:100%;margin-top:16px" onclick="fazerLogin()">Entrar</button>
+      <div id="authEsqueci" style="text-align:center;margin-top:10px">
+        <a href="#" onclick="esqueceuSenha();return false" style="font-size:12.5px">Esqueci minha senha</a>
+      </div>
+    </div>
+    <div id="authCadastro" style="display:none">
+      <label>Nome</label>
+      <input type="text" id="authNome" placeholder="Seu nome completo">
+      <label style="margin-top:12px">E-mail</label>
+      <input type="email" id="authEmailC" placeholder="seu@email.com" autocomplete="username">
+      <label style="margin-top:12px">Senha <span style="font-size:11px;color:var(--txt2)">(mín. 6 caracteres)</span></label>
+      <input type="password" id="authSenhaC" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')fazerCadastro()">
+      <button class="btn" style="width:100%;margin-top:16px" onclick="fazerCadastro()">Criar conta</button>
+    </div>
+    <div class="auth-erro" id="authErro"></div>
+    <div class="auth-ok" id="authOk"></div>
+  </div>
+</div>
+
 <header>
   <div class="logo">🚒</div>
   <div><h1>Estuda BM</h1><div class="sub">CTSP 2026 · CBMRS · Ciclo de Estudos</div></div>
   <div class="spacer"></div>
   <button class="btn-instalar" id="btnInstalar">⬇️ Instalar</button>
+  <div class="user-chip" id="userChip" onclick="confirmarLogout()" title="Clique para sair">
+    <span id="userEmail">...</span>🔓<span id="syncDot"></span>
+  </div>
   <button class="btn-tema" id="btnTema">🌙 Tema</button>
 </header>
 
@@ -363,8 +419,197 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
 const CHAVE='estudaBM_ctsp_v2';
+const SB_URL='https://acfvrwuvfjfnteicdviy.supabase.co';
+const SB_KEY='sb_publishable_F-S_bOE9ifTZldBUC5oiaQ_ghHMDi5X';
+const sb=window.supabase.createClient(SB_URL,SB_KEY);
+let usuarioAtual=null;
+
+// ═══════════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════════
+function authTab(aba,btn){
+  document.querySelectorAll('.auth-tabs button').forEach(b=>b.classList.remove('ativo'));
+  btn.classList.add('ativo');
+  document.getElementById('authLogin').style.display=aba==='login'?'':'none';
+  document.getElementById('authCadastro').style.display=aba==='cadastro'?'':'none';
+  authMsg('','');
+}
+function authMsg(erro,ok){
+  const e=document.getElementById('authErro'),o=document.getElementById('authOk');
+  e.textContent=erro;e.style.display=erro?'block':'none';
+  o.textContent=ok;o.style.display=ok?'block':'none';
+}
+async function fazerLogin(){
+  const email=document.getElementById('authEmail').value.trim();
+  const senha=document.getElementById('authSenha').value;
+  if(!email||!senha){authMsg('Preencha e-mail e senha.','');return}
+  authMsg('','');
+  const {error}=await sb.auth.signInWithPassword({email,password:senha});
+  if(error)authMsg(traduzErroAuth(error.message),'');
+}
+async function fazerCadastro(){
+  const nome=document.getElementById('authNome').value.trim();
+  const email=document.getElementById('authEmailC').value.trim();
+  const senha=document.getElementById('authSenhaC').value;
+  if(!nome||!email||!senha){authMsg('Preencha todos os campos.','');return}
+  if(senha.length<6){authMsg('Senha precisa ter pelo menos 6 caracteres.','');return}
+  authMsg('','');
+  const {error}=await sb.auth.signUp({email,password:senha,options:{data:{nome}}});
+  if(error)authMsg(traduzErroAuth(error.message),'');
+  else authMsg('','Conta criada! Verifique seu e-mail para confirmar (ou entre direto se a confirmação estiver desativada).');
+}
+async function esqueceuSenha(){
+  const email=document.getElementById('authEmail').value.trim();
+  if(!email){authMsg('Digite seu e-mail acima primeiro.','');return}
+  const {error}=await sb.auth.resetPasswordForEmail(email);
+  if(error)authMsg(traduzErroAuth(error.message),'');
+  else authMsg('','E-mail de redefinição enviado! Verifique sua caixa.');
+}
+function traduzErroAuth(msg){
+  if(msg.includes('Invalid login'))return 'E-mail ou senha incorretos.';
+  if(msg.includes('Email not confirmed'))return 'Confirme seu e-mail antes de entrar.';
+  if(msg.includes('already registered'))return 'Este e-mail já possui conta. Faça login.';
+  if(msg.includes('User already registered'))return 'Este e-mail já possui conta. Faça login.';
+  return msg;
+}
+function confirmarLogout(){
+  if(confirm('Sair da conta?'))sb.auth.signOut();
+}
+
+// ═══════════════════════════════════════════════
+// SESSÃO SUPABASE → inicializa app quando logado
+// ═══════════════════════════════════════════════
+sb.auth.onAuthStateChange(async(event,session)=>{
+  if(session?.user){
+    usuarioAtual=session.user;
+    document.getElementById('telaAuth').classList.add('oculto');
+    document.getElementById('userEmail').textContent=session.user.email;
+    await iniciarAppComUsuario();
+  } else {
+    usuarioAtual=null;
+    document.getElementById('telaAuth').classList.remove('oculto');
+    document.getElementById('userChip').style.display='none';
+  }
+});
+
+async function iniciarAppComUsuario(){
+  document.getElementById('userChip').style.display='flex';
+  // carrega dados locais primeiro (offline-first)
+  dados=carregar();
+  // depois sincroniza com Supabase em background
+  await syncDoSupabase();
+  render();
+  iniciarPWA();
+}
+
+// ═══════════════════════════════════════════════
+// SYNC — Supabase ↔ localStorage
+// ═══════════════════════════════════════════════
+function piscaSync(){
+  const d=document.getElementById('syncDot');
+  d.classList.add('sync');
+  setTimeout(()=>d.classList.remove('sync'),2200);
+}
+
+async function syncDoSupabase(){
+  if(!usuarioAtual)return;
+  try{
+    // 1. Flashcards do usuário
+    const {data:fcs}=await sb.from('flashcards').select('*').eq('user_id',usuarioAtual.id);
+    if(fcs&&fcs.length>0){
+      dados.flashcards=fcs.map(c=>({id:c.id,area:c.area,frente:c.frente,verso:c.verso}));
+    } else if(dados.flashcards.length>0){
+      // primeira vez: sobe os cards locais para o Supabase
+      await subirFlashcardsIniciais();
+    }
+    // 2. Sessões
+    const {data:sess}=await sb.from('sessoes').select('*').eq('user_id',usuarioAtual.id).order('data',{ascending:false});
+    if(sess&&sess.length>0){
+      dados.sessoes=sess.map(s=>({id:s.id,data:s.data,area:s.area,topico:s.topico||'',min:+s.min||0,q:+s.q||0,ac:+s.ac||0,volta:+s.volta||1,cicloN:s.ciclo_n,notas:s.notas||''}));
+    }
+    // 3. Revisões
+    const {data:revs}=await sb.from('revisoes').select('*').eq('user_id',usuarioAtual.id);
+    if(revs&&revs.length>0){
+      dados.revisoes=revs.map(r=>({id:r.id,sid:r.sid,area:r.area,topico:r.topico||'',etapa:+r.etapa||1,data:r.data,feita:r.feita}));
+    }
+    // 4. Meta
+    const {data:metas}=await sb.from('meta').select('*').eq('user_id',usuarioAtual.id);
+    if(metas&&metas.length>0){
+      metas.forEach(m=>{if(m.chave in dados.meta)dados.meta[m.chave]=m.valor});
+    }
+    // 5. Ciclo progresso
+    const {data:cp}=await sb.from('ciclo_progresso').select('*').eq('user_id',usuarioAtual.id);
+    if(cp&&cp.length>0){
+      dados.ciclo.forEach(c=>{c.voltas={1:'',2:'',3:'',4:''}});
+      cp.forEach(r=>{const c=dados.ciclo.find(x=>x.n===r.ciclo_n);if(c&&r.concluido_em)c.voltas[r.volta]=r.concluido_em.slice(0,10)});
+    }
+    salvar();
+    piscaSync();
+  }catch(e){console.warn('syncDoSupabase erro:',e)}
+}
+
+async function subirFlashcardsIniciais(){
+  if(!usuarioAtual||!dados.flashcards.length)return;
+  const rows=dados.flashcards.map(c=>({id:c.id,user_id:usuarioAtual.id,area:c.area,frente:c.frente,verso:c.verso}));
+  // inserir em lotes de 100
+  for(let i=0;i<rows.length;i+=100){
+    await sb.from('flashcards').upsert(rows.slice(i,i+100),{onConflict:'id'});
+  }
+}
+
+async function syncSessao(s){
+  if(!usuarioAtual)return;
+  try{
+    await sb.from('sessoes').upsert({id:s.id,user_id:usuarioAtual.id,data:s.data,area:s.area,topico:s.topico,min:s.min,q:s.q,ac:s.ac,volta:s.volta,ciclo_n:s.cicloN,notas:s.notas},{onConflict:'id'});
+    piscaSync();
+  }catch(e){console.warn('syncSessao erro:',e)}
+}
+
+async function syncRevisao(r){
+  if(!usuarioAtual)return;
+  try{
+    await sb.from('revisoes').upsert({id:r.id,user_id:usuarioAtual.id,sid:r.sid,area:r.area,topico:r.topico,etapa:r.etapa,data:r.data,feita:r.feita},{onConflict:'id'});
+    piscaSync();
+  }catch(e){console.warn('syncRevisao erro:',e)}
+}
+
+async function syncFlashcard(c,deletar=false){
+  if(!usuarioAtual)return;
+  try{
+    if(deletar){await sb.from('flashcards').delete().eq('id',c.id).eq('user_id',usuarioAtual.id)}
+    else{await sb.from('flashcards').upsert({id:c.id,user_id:usuarioAtual.id,area:c.area,frente:c.frente,verso:c.verso},{onConflict:'id'})}
+    piscaSync();
+  }catch(e){console.warn('syncFlashcard erro:',e)}
+}
+
+async function syncCicloProgresso(cicloN,volta,data){
+  if(!usuarioAtual)return;
+  try{
+    if(data){
+      await sb.from('ciclo_progresso').upsert({user_id:usuarioAtual.id,ciclo_n:cicloN,volta:volta,concluido_em:data+'T12:00:00Z'},{onConflict:'user_id,ciclo_n,volta'});
+    }else{
+      await sb.from('ciclo_progresso').delete().eq('user_id',usuarioAtual.id).eq('ciclo_n',cicloN).eq('volta',volta);
+    }
+    piscaSync();
+  }catch(e){console.warn('syncCicloProgresso erro:',e)}
+}
+
+async function syncMeta(chave,valor){
+  if(!usuarioAtual)return;
+  try{
+    await sb.from('meta').upsert({user_id:usuarioAtual.id,chave,valor,atualizado_em:new Date().toISOString()},{onConflict:'user_id,chave'});
+  }catch(e){console.warn('syncMeta erro:',e)}
+}
+
+async function syncRevFlashcard(cardId){
+  if(!usuarioAtual)return;
+  try{
+    await sb.from('flashcard_revisoes').upsert({user_id:usuarioAtual.id,flashcard_id:cardId,revisado_em:hoje()},{onConflict:'user_id,flashcard_id,revisado_em'});
+  }catch(e){console.warn('syncRevFlashcard erro:',e)}
+}
 const hoje=()=>new Date().toISOString().slice(0,10);
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
 const addDias=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
@@ -590,10 +835,22 @@ function salvarSessao(){
   const cicloN=+document.getElementById('rSessao').value||null;
   const notas=document.getElementById('rNotas').value.trim();
   const sid=uid();
-  dados.sessoes.push({id:sid,data,area,topico,min,q,ac,volta,cicloN,notas});
-  if(cicloN&&document.getElementById('rCarimbo').checked){const c=dados.ciclo.find(x=>x.n===cicloN);if(c)c.voltas[volta]=data}
-  if(document.getElementById('rRev').checked){[[1,1],[2,7],[3,30]].forEach(([et,dd])=>dados.revisoes.push({id:uid(),sid,area,topico,etapa:et,data:addDias(data,dd),feita:false}))}
+  const s={id:sid,data,area,topico,min,q,ac,volta,cicloN,notas};
+  dados.sessoes.push(s);
+  if(cicloN&&document.getElementById('rCarimbo').checked){
+    const c=dados.ciclo.find(x=>x.n===cicloN);
+    if(c){c.voltas[volta]=data;syncCicloProgresso(cicloN,volta,data);}
+  }
+  const revs=[];
+  if(document.getElementById('rRev').checked){
+    [[1,1],[2,7],[3,30]].forEach(([et,dd])=>{
+      const r={id:uid(),sid,area,topico,etapa:et,data:addDias(data,dd),feita:false};
+      dados.revisoes.push(r);revs.push(r);
+    });
+  }
   salvar();
+  syncSessao(s);
+  revs.forEach(r=>syncRevisao(r));
   ['rTopico','rMin','rQ','rAc','rNotas'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('rSessao').value='';
   toast('Sessão registrada ✅');
@@ -613,7 +870,7 @@ function renderRevisoes(){let lista=dados.revisoes.slice();
   lista.sort((a,b)=>a.data.localeCompare(b.data));
   document.getElementById('listaRevisoes').innerHTML=lista.length?lista.map(itemRev).join(''):'<div class="vazio">Nada aqui.</div>'}
 function filtrarRev(f,btn){filtroRev=f;document.querySelectorAll('[data-fr]').forEach(b=>b.classList.toggle('sec',b!==btn));renderRevisoes()}
-function marcarRev(id){const r=dados.revisoes.find(x=>x.id===id);if(r){r.feita=true;salvar();renderRevisoes();renderPainel();toast('Revisão concluída 🎉')}}
+function marcarRev(id){const r=dados.revisoes.find(x=>x.id===id);if(r){r.feita=true;salvar();syncRevisao(r);renderRevisoes();renderPainel();toast('Revisão concluída 🎉')}}
 
 function renderCiclo(){
   const cel=(c,v)=>{const on=!!c.voltas[v];return `<td><div class="volta-cel ${on?'on':'off'}" onclick="toggleVolta(${c.n},${v})">${on?fmtBR(c.voltas[v]):'—'}</div></td>`};
@@ -621,7 +878,7 @@ function renderCiclo(){
     `<tr><td><b>${c.n}</b></td><td style="font-size:12px;font-weight:600">${c.area}</td><td style="color:var(--txt2);font-size:12px">${c.foco}</td>${cel(c,1)}${cel(c,2)}${cel(c,3)}${cel(c,4)}</tr>`).join('');
   document.getElementById('tabFase2').innerHTML=dados.fase2.map(f=>`<tr><td><b>${f[0]}</b></td><td style="font-weight:600;font-size:12px">${f[1]}</td><td style="color:var(--txt2);font-size:12px">${f[2]}</td></tr>`).join('');
 }
-function toggleVolta(n,v){const c=dados.ciclo.find(x=>x.n===n);c.voltas[v]=c.voltas[v]?'':hoje();salvar();renderCiclo();renderPainel();preencherSelects()}
+function toggleVolta(n,v){const c=dados.ciclo.find(x=>x.n===n);const novaData=c.voltas[v]?'':hoje();c.voltas[v]=novaData;salvar();syncCicloProgresso(n,v,novaData||null);renderCiclo();renderPainel();preencherSelects()}
 
 function deckFiltrado(){
   let d=filtroCardArea==='todas'?dados.flashcards.slice():dados.flashcards.filter(c=>c.area===filtroCardArea);
@@ -660,6 +917,9 @@ function marcarRevisadoHoje(id){
     if(!dados.meta.revHist)dados.meta.revHist={};
     dados.meta.revHist[hoje()]=rd.ids.length;
     salvar();
+    syncRevFlashcard(id);
+    syncMeta('revDia',dados.meta.revDia);
+    syncMeta('revHist',dados.meta.revHist);
   }
 }
 function atualizaContadorHoje(){
@@ -704,8 +964,11 @@ function virarCard(){cardVirado=!cardVirado;document.getElementById('flashEl').c
 function navCard(d){const deck=deckFiltrado();idxCard=(idxCard+d+deck.length)%deck.length;cardVirado=false;renderCards()}
 function abrirNovoCard(){document.getElementById('formCard').style.display='block';document.getElementById('fcFrente').value='';document.getElementById('fcVerso').value=''}
 function salvarCard(){const f=document.getElementById('fcFrente').value.trim(),v=document.getElementById('fcVerso').value.trim(),a=document.getElementById('fcArea').value;
-  if(!f||!v){toast('Preencha frente e verso.');return}dados.flashcards.push({id:uid(),area:a,frente:f,verso:v});salvar();document.getElementById('formCard').style.display='none';renderCards();toast('Card criado 🃏')}
-function delCard(id){dados.flashcards=dados.flashcards.filter(x=>x.id!==id);salvar();renderCards()}
+  if(!f||!v){toast('Preencha frente e verso.');return}
+  const c={id:uid(),area:a,frente:f,verso:v};
+  dados.flashcards.push(c);salvar();syncFlashcard(c);
+  document.getElementById('formCard').style.display='none';renderCards();toast('Card criado 🃏')}
+function delCard(id){const c=dados.flashcards.find(x=>x.id===id);dados.flashcards=dados.flashcards.filter(x=>x.id!==id);salvar();if(c)syncFlashcard(c,true);renderCards()}
 
 function renderHistorico(){
   const s=dados.sessoes.slice().sort((a,b)=>b.data.localeCompare(a.data));
@@ -818,37 +1081,33 @@ function abrirModalCfg(){const c=pomoCfg();
 function fecharModalCfg(){document.getElementById('modalCfg').classList.remove('mostra')}
 function pomoComecar(){lerCfgDe('mc');fecharModalCfg();pomo.focosNoCiclo=0;pomo.cicloN=proximaSessao().n;renderPomo();pomoStartFase(proxEstudoFase())}
 
-document.getElementById('rData').value=hoje();
-render();
+  document.getElementById('rData').value=hoje();
+// render() e iniciarPWA() são chamados em iniciarAppComUsuario() após login
 
 /* ===== PWA: service worker + instalação ===== */
-if('serviceWorker' in navigator){
-  window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js').catch(()=>{/* offline/file:// — segue funcionando */});
+function iniciarPWA(){
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+  let promptInstalar=null;
+  const btnInstalar=document.getElementById('btnInstalar');
+  window.addEventListener('beforeinstallprompt',(e)=>{
+    e.preventDefault();promptInstalar=e;
+    if(btnInstalar)btnInstalar.classList.add('mostra');
+  });
+  if(btnInstalar){
+    btnInstalar.addEventListener('click',async()=>{
+      if(!promptInstalar){toast('No iPhone: toque em Compartilhar ▸ "Adicionar à Tela de Início".');return;}
+      promptInstalar.prompt();
+      await promptInstalar.userChoice;
+      promptInstalar=null;btnInstalar.classList.remove('mostra');
+    });
+  }
+  window.addEventListener('appinstalled',()=>{
+    if(btnInstalar)btnInstalar.classList.remove('mostra');
+    toast('App instalado! 🚒 Abra pelo ícone na tela inicial.');
   });
 }
-let promptInstalar=null;
-const btnInstalar=document.getElementById('btnInstalar');
-window.addEventListener('beforeinstallprompt',(e)=>{
-  e.preventDefault();promptInstalar=e;
-  if(btnInstalar)btnInstalar.classList.add('mostra');
-});
-if(btnInstalar){
-  btnInstalar.addEventListener('click',async()=>{
-    if(!promptInstalar){
-      // iOS não dispara beforeinstallprompt — orienta o usuário
-      toast('No iPhone: toque em Compartilhar ▸ "Adicionar à Tela de Início".');
-      return;
-    }
-    promptInstalar.prompt();
-    await promptInstalar.userChoice;
-    promptInstalar=null;btnInstalar.classList.remove('mostra');
-  });
-}
-window.addEventListener('appinstalled',()=>{
-  if(btnInstalar)btnInstalar.classList.remove('mostra');
-  toast('App instalado! 🚒 Abra pelo ícone na tela inicial.');
-});
 </script>
 </body>
 </html>

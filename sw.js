@@ -1,7 +1,7 @@
 /* Estuda BM — Service Worker
    Estratégia: cache-first para os arquivos do app (funciona 100% offline).
    Ao publicar uma versão nova, troque o número em CACHE para forçar atualização. */
-const CACHE = 'estuda-bm-v3';
+const CACHE = 'estuda-bm-v4';
 const ARQUIVOS = [
   './',
   './index.html',
