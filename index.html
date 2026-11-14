@@ -362,7 +362,13 @@
       <label>Verso (resposta)</label><textarea id="fcVerso"></textarea>
       <div style="margin-top:10px" class="flex-b"><button class="btn" onclick="salvarCard()">Salvar</button><button class="btn sec" onclick="document.getElementById('formCard').style.display='none'">Cancelar</button></div>
     </div>
-    <div class="card" style="margin-top:14px"><b>Todos os cards (<span id="totCards">0</span>)</b><div id="listaCards" style="margin-top:10px"></div></div>
+    <details style="margin-top:14px">
+      <summary class="card" style="cursor:pointer;padding:12px 16px;list-style:none;display:flex;justify-content:space-between;align-items:center">
+        <b>Todos os cards (<span id="totCards">0</span>)</b>
+        <span style="font-size:12px;color:var(--txt2)">▼ expandir</span>
+      </summary>
+      <div class="card" style="border-top:none;border-radius:0 0 var(--raio) var(--raio)"><div id="listaCards" style="margin-top:10px"></div></div>
+    </details>
   </section>
 
   <!-- HISTORICO -->
