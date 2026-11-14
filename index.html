@@ -97,15 +97,16 @@
   .volta-cel{cursor:pointer;text-align:center;border-radius:7px;padding:5px 4px;font-size:11.5px;font-weight:700;min-width:66px}
   .volta-cel.on{background:rgba(39,174,96,.18);color:var(--verde)}
   .volta-cel.off{background:var(--linha);color:var(--txt2)}
-  .flash{perspective:1200px;max-width:520px;margin:0 auto}
-  .flash .interno{display:grid;grid-template-areas:"card";transition:transform .5s;transform-style:preserve-3d;cursor:pointer}
-  .flash.virado .interno{transform:rotateY(180deg)}
-  .flash .face{grid-area:card;backface-visibility:hidden;display:flex;flex-direction:column;
+  .flash{max-width:520px;margin:0 auto}
+  .flash .face{display:flex;flex-direction:column;
     justify-content:center;align-items:center;text-align:center;padding:22px;background:var(--card);
-    border:1px solid var(--linha);border-radius:var(--raio);box-shadow:var(--sombra);min-height:160px}
-  .flash .verso{transform:rotateY(180deg);background:var(--card2)}
+    border:1px solid var(--linha);border-radius:var(--raio);box-shadow:var(--sombra);min-height:160px;
+    cursor:pointer;transition:opacity .25s,transform .25s;word-break:break-word}
+  .flash .verso{background:var(--card2);display:none}
+  .flash.virado .frente{display:none}
+  .flash.virado .verso{display:flex}
   .flash .rot{font-size:11px;color:var(--txt2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px}
-  .flash .conteudo{font-size:17px;line-height:1.4;word-break:break-word}
+  .flash .conteudo{font-size:17px;line-height:1.5}
   .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--grafite);
     color:#fff;padding:11px 18px;border-radius:24px;box-shadow:var(--sombra);font-size:13.5px;
     z-index:50;opacity:0;transition:.3s;pointer-events:none;border:1px solid var(--linha)}
@@ -953,7 +954,7 @@ function renderCards(){
   marcarRevisadoHoje(c.id);
   atualizaContadorHoje();
   rev.innerHTML=`<div class="flash ${cardVirado?'virado':''}" id="flashEl" onclick="virarCard()"><div class="interno">
-    <div class="face"><div class="rot">Pergunta · ${c.area}</div><div class="conteudo">${c.frente}</div><div class="rot" style="margin-top:14px">toque para ver a resposta</div></div>
+    <div class="face frente"><div class="rot">Pergunta · ${c.area}</div><div class="conteudo">${c.frente}</div><div class="rot" style="margin-top:14px">toque para ver a resposta</div></div>
     <div class="face verso"><div class="rot">Resposta</div><div class="conteudo">${c.verso}</div></div></div></div>
     <div class="flex-b" style="justify-content:center;margin-top:12px">
     <button class="btn sec mini" onclick="event.stopPropagation();navCard(-1)">← Anterior</button>
